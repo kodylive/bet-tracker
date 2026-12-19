@@ -23,12 +23,14 @@
     font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
-  .matchup { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .matchup { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
   .team { font-size: 28px; font-weight: 800; letter-spacing: .02em; }
+  .team:last-child { text-align: right; }
+  .team small { display: block; font-size: 32px; font-variant-numeric: tabular-nums; }
   .kick { text-align: center; color: var(--muted); font-size: 14px; }
   .kick strong { display: block; color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 18px; }
-  .summary { display: grid; grid-template-columns: 1fr; gap: 12px; text-align: center; }
+  .summary { text-align: center; }
   .summary .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
   .summary .val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .status-banner { margin-top: 14px; padding: 12px; border-radius: 12px; text-align: center; font-weight: 700; }
@@ -48,33 +50,32 @@
   .leg { flex: 1; min-width: 0; }
   .leg b { display: block; }
   .leg span { color: var(--muted); font-size: 14px; }
-  .btns { display: flex; gap: 6px; flex-shrink: 0; }
-  .btns button {
-    width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
-    background: transparent; color: var(--muted); font-size: 17px; font-weight: 700; cursor: pointer;
-  }
-  .btns button.on.hit { background: var(--green); border-color: var(--green); color: #fff; }
-  .btns button.on.miss { background: var(--red); border-color: var(--red); color: #fff; }
-  li.is-hit .leg b { color: var(--green); }
-  li.is-miss .leg b { color: var(--red); text-decoration: line-through; }
-  .foot { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; gap: 12px; flex-wrap: wrap; }
-  .foot button { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .meter { height: 4px; border-radius: 99px; background: var(--pending-soft); margin-top: 6px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--amber); transition: width .25s; }
+  .now { flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; min-width: 64px; }
+  .now small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+  li.is-hit .leg b, li.is-hit .now { color: var(--green); }
+  li.is-hit .meter i { background: var(--green); }
+  li.is-miss .leg b, li.is-miss .now { color: var(--red); }
+  li.is-miss .leg b { text-decoration: line-through; }
+  li.is-miss .meter i { background: var(--red); }
+  .foot { margin-top: 18px; color: var(--muted); font-size: 13px; text-align: center; }
 </style>
 </head>
 <body>
 <main>
   <div class="matchup">
-    <div class="team">SEA</div>
-    <div class="kick">Seahawks @ Eagles<strong id="countdown">Today 2:00 PM</strong></div>
-    <div class="team">PHI</div>
+    <div class="team">SEA<small id="scoreSEA"></small></div>
+    <div class="kick">Seahawks @ Eagles<strong id="clock">Loading…</strong></div>
+    <div class="team">PHI<small id="scorePHI"></small></div>
   </div>
 
   <section class="card">
     <div class="summary">
-      <div><div class="label">Odds</div><div class="val">+2400</div></div>
+      <div class="label">Odds</div><div class="val">+2400</div>
     </div>
     <div class="progress"><span class="hit" id="barHit"></span><span class="miss" id="barMiss"></span></div>
-    <div class="status-banner s-pending" id="banner">Waiting for kickoff</div>
+    <div class="status-banner s-pending" id="banner">Loading live stats…</div>
   </section>
 
   <section class="card">
@@ -82,79 +83,136 @@
     <ul id="legs"></ul>
   </section>
 
-  <div class="foot">
-    <span>Tap ✓ or ✗ as each leg settles. Saved on this device.</span>
-    <button id="reset">Reset</button>
-  </div>
+  <p class="foot" id="foot">Updates automatically from live game stats.</p>
 </main>
 
 <script>
-  // Kickoff: Dec 19, 2026, 2:00 PM local time.
-  const KICKOFF = new Date(2026, 11, 19, 14, 0, 0);
-  const LEGS = [
-    ["Over 39.5", "Total points"],
-    ["Joe Milton III 1+", "Interceptions thrown"],
-    ["Jaxon Smith-Njigba", "Anytime TD scorer"],
-    ["Sam Darnold 220+", "Passing yards"],
-    ["Sam Darnold 2+", "Passing touchdowns"],
-    ["Jaxon Smith-Njigba 130+", "Receiving yards"],
-    ["Jaxon Smith-Njigba 8+", "Receptions"],
-    ["Zach Charbonnet", "Anytime TD scorer"],
-    ["Zach Charbonnet 50+", "Rushing yards"],
-  ];
-  const KEY = "sea-phi-parlay-v1";
+  // ?event=<espn id> loads a different game (handy for testing against a finished one).
+  const EVENT_ID = new URLSearchParams(location.search).get("event") || "401873125";
+  const SUMMARY_URL = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=" + EVENT_ID;
+  const POLL_MS = 30000;
 
-  let state = {};
-  try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  // stat(player, category, key) reads one number from the box score.
+  // TDs = rushing + receiving + return touchdowns.
+  const tds = (g, p) => g.stat(p, "rushing", "rushingTouchdowns") + g.stat(p, "receiving", "receivingTouchdowns")
+    + g.stat(p, "kickReturns", "kickReturnTouchdowns") + g.stat(p, "puntReturns", "puntReturnTouchdowns");
+
+  const LEGS = [
+    { title: "Over 39.5", sub: "Total points", need: 40, get: g => g.total },
+    { title: "Joe Milton III 1+", sub: "Interceptions thrown", need: 1, get: g => g.stat("Joe Milton", "passing", "interceptions") },
+    { title: "Jaxon Smith-Njigba", sub: "Anytime TD scorer", need: 1, get: g => tds(g, "Jaxon Smith-Njigba") },
+    { title: "Sam Darnold 220+", sub: "Passing yards", need: 220, get: g => g.stat("Sam Darnold", "passing", "passingYards") },
+    { title: "Sam Darnold 2+", sub: "Passing touchdowns", need: 2, get: g => g.stat("Sam Darnold", "passing", "passingTouchdowns") },
+    { title: "Jaxon Smith-Njigba 130+", sub: "Receiving yards", need: 130, get: g => g.stat("Jaxon Smith-Njigba", "receiving", "receivingYards") },
+    { title: "Jaxon Smith-Njigba 8+", sub: "Receptions", need: 8, get: g => g.stat("Jaxon Smith-Njigba", "receiving", "receptions") },
+    { title: "Zach Charbonnet", sub: "Anytime TD scorer", need: 1, get: g => tds(g, "Zach Charbonnet") },
+    { title: "Zach Charbonnet 50+", sub: "Rushing yards", need: 50, get: g => g.stat("Zach Charbonnet", "rushing", "rushingYards") },
+  ];
+
+  const norm = s => s.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+(jr|sr|ii|iii|iv)$/, "").trim();
+
+  function parseGame(data) {
+    const comp = data.header.competitions[0];
+    const scores = {};
+    comp.competitors.forEach(c => { scores[c.team.abbreviation] = Number(c.score) || 0; });
+    const players = (data.boxscore && data.boxscore.players) || [];
+    return {
+      state: comp.status.type.state,           // "pre" | "in" | "post"
+      detail: comp.status.type.shortDetail,
+      scores,
+      total: Object.values(scores).reduce((a, b) => a + b, 0),
+      stat(name, category, key) {
+        let sum = 0;
+        players.forEach(team => team.statistics.forEach(cat => {
+          if (cat.name !== category) return;
+          const idx = cat.keys.indexOf(key);
+          if (idx < 0) return;
+          cat.athletes.forEach(a => {
+            if (norm(a.athlete.displayName) === norm(name)) sum += Number(a.stats[idx]) || 0;
+          });
+        }));
+        return sum;
+      },
+    };
+  }
 
   const list = document.getElementById("legs");
 
-  function render() {
+  function render(g) {
     list.innerHTML = "";
-    LEGS.forEach(([title, sub], i) => {
-      const s = state[i];
+    let hits = 0, misses = 0;
+    LEGS.forEach(leg => {
+      const value = g ? leg.get(g) : 0;
+      const status = value >= leg.need ? "hit" : g && g.state === "post" ? "miss" : "pending";
+      if (status === "hit") hits++;
+      if (status === "miss") misses++;
       const li = document.createElement("li");
-      if (s) li.className = "is-" + s;
-      li.innerHTML = `<div class="leg"><b></b><span></span></div>
-        <div class="btns">
-          <button class="hit ${s === "hit" ? "on" : ""}" aria-label="Mark hit">✓</button>
-          <button class="miss ${s === "miss" ? "on" : ""}" aria-label="Mark miss">✗</button>
-        </div>`;
-      li.querySelector("b").textContent = title;
-      li.querySelector("span").textContent = sub;
-      li.querySelectorAll("button").forEach(btn => {
-        const val = btn.classList.contains("hit") ? "hit" : "miss";
-        btn.onclick = () => { state[i] = state[i] === val ? undefined : val; save(); render(); };
-      });
+      li.className = "is-" + status;
+      li.innerHTML = `<div class="leg"><b></b><span></span><div class="meter"><i></i></div></div>
+        <div class="now"><span class="v"></span><small></small></div>`;
+      li.querySelector("b").textContent = leg.title;
+      li.querySelector(".leg span").textContent = leg.sub;
+      li.querySelector(".meter i").style.width = Math.min(100, value / leg.need * 100) + "%";
+      li.querySelector(".now .v").textContent = status === "hit" ? "✓ " + value : value;
+      li.querySelector(".now small").textContent = "of " + leg.need;
       list.appendChild(li);
     });
 
-    const hits = LEGS.filter((_, i) => state[i] === "hit").length;
-    const misses = LEGS.filter((_, i) => state[i] === "miss").length;
     document.getElementById("count").textContent = `${hits} / ${LEGS.length} hit`;
     document.getElementById("barHit").style.width = (hits / LEGS.length * 100) + "%";
     document.getElementById("barMiss").style.width = (misses / LEGS.length * 100) + "%";
 
     const banner = document.getElementById("banner");
-    let cls = "s-pending", text = Date.now() < KICKOFF ? "Waiting for kickoff" : "In progress";
-    if (misses) { cls = "s-lost"; text = `Lost — ${misses} leg${misses > 1 ? "s" : ""} missed`; }
-    else if (hits === LEGS.length) { cls = "s-won"; text = "WON — all 9 legs hit"; }
-    else if (hits) { cls = "s-alive"; text = `Still alive — ${LEGS.length - hits} to go`; }
+    let cls = "s-pending", text = "Waiting for kickoff";
+    if (g && g.state === "post") {
+      cls = misses ? "s-lost" : "s-won";
+      text = misses ? `Lost — ${misses} leg${misses > 1 ? "s" : ""} missed` : "WON — all 9 legs hit";
+    } else if (g && g.state === "in") {
+      cls = hits ? "s-alive" : "s-pending";
+      text = hits === LEGS.length ? "All 9 legs hit — WON" : `Live — ${LEGS.length - hits} to go`;
+      if (hits === LEGS.length) cls = "s-won";
+    }
     banner.className = "status-banner " + cls;
     banner.textContent = text;
+
+    if (g) {
+      document.getElementById("scoreSEA").textContent = g.state === "pre" ? "" : g.scores.SEA;
+      document.getElementById("scorePHI").textContent = g.state === "pre" ? "" : g.scores.PHI;
+    }
+  }
+
+  let game = null, kickoff = null, timer = null;
+
+  async function refresh() {
+    try {
+      const res = await fetch(SUMMARY_URL, { cache: "no-store" });
+      const data = await res.json();
+      kickoff = new Date(data.header.competitions[0].date);
+      game = parseGame(data);
+      render(game);
+      document.getElementById("foot").textContent =
+        game.state === "post" ? "Final — stats are settled." : "Updates automatically every 30 seconds. Last update " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) + ".";
+      if (game.state === "post") clearInterval(timer);
+    } catch (e) {
+      document.getElementById("foot").textContent = "Couldn't reach live stats — retrying…";
+    }
+    tick();
   }
 
   function tick() {
-    const ms = KICKOFF - Date.now();
-    const el = document.getElementById("countdown");
-    if (ms <= 0) { el.textContent = "Kicked off"; return; }
+    const el = document.getElementById("clock");
+    if (game && game.state !== "pre") { el.textContent = game.detail; return; }
+    if (!kickoff) return;
+    const ms = kickoff - Date.now();
+    if (ms <= 0) { el.textContent = "Kickoff"; return; }
     const h = Math.floor(ms / 3.6e6), m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1000) % 60;
     el.textContent = `Kickoff in ${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
-  document.getElementById("reset").onclick = () => { state = {}; save(); render(); };
-  render(); tick(); setInterval(tick, 1000);
+  render(null);
+  refresh();
+  timer = setInterval(refresh, POLL_MS);
+  setInterval(tick, 1000);
 </script>
 </body>
 </html>
