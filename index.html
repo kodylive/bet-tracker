@@ -72,7 +72,7 @@
 
   <section class="card">
     <div class="summary">
-      <div class="label">Odds</div><div class="val">+2400</div>
+      <div class="label">Odds</div><div class="val">+1900</div>
     </div>
     <div class="progress"><span class="hit" id="barHit"></span><span class="miss" id="barMiss"></span></div>
     <div class="status-banner s-pending" id="banner">Loading live stats…</div>
@@ -98,15 +98,15 @@
     + g.stat(p, "kickReturns", "kickReturnTouchdowns") + g.stat(p, "puntReturns", "puntReturnTouchdowns");
 
   const LEGS = [
-    { title: "Over 39.5", sub: "Total points", need: 40, get: g => g.total },
     { title: "Joe Milton III 1+", sub: "Interceptions thrown", need: 1, get: g => g.stat("Joe Milton", "passing", "interceptions") },
-    { title: "Jaxon Smith-Njigba", sub: "Anytime TD scorer", need: 1, get: g => tds(g, "Jaxon Smith-Njigba") },
-    { title: "Sam Darnold 220+", sub: "Passing yards", need: 220, get: g => g.stat("Sam Darnold", "passing", "passingYards") },
-    { title: "Sam Darnold 2+", sub: "Passing touchdowns", need: 2, get: g => g.stat("Sam Darnold", "passing", "passingTouchdowns") },
-    { title: "Jaxon Smith-Njigba 130+", sub: "Receiving yards", need: 130, get: g => g.stat("Jaxon Smith-Njigba", "receiving", "receivingYards") },
-    { title: "Jaxon Smith-Njigba 8+", sub: "Receptions", need: 8, get: g => g.stat("Jaxon Smith-Njigba", "receiving", "receptions") },
-    { title: "Zach Charbonnet", sub: "Anytime TD scorer", need: 1, get: g => tds(g, "Zach Charbonnet") },
+    { title: "Over 39.5", sub: "Total alternate", need: 40, get: g => g.total },
     { title: "Zach Charbonnet 50+", sub: "Rushing yards", need: 50, get: g => g.stat("Zach Charbonnet", "rushing", "rushingYards") },
+    { title: "Jaxon Smith-Njigba 8+", sub: "Receptions", need: 8, get: g => g.stat("Jaxon Smith-Njigba", "receiving", "receptions") },
+    { title: "Jaxon Smith-Njigba 130+", sub: "Receiving yards", need: 130, get: g => g.stat("Jaxon Smith-Njigba", "receiving", "receivingYards") },
+    { title: "Sam Darnold 2+", sub: "Passing touchdowns", need: 2, get: g => g.stat("Sam Darnold", "passing", "passingTouchdowns") },
+    { title: "Sam Darnold 220+", sub: "Passing yards", need: 220, get: g => g.stat("Sam Darnold", "passing", "passingYards") },
+    { title: "Zach Charbonnet", sub: "Anytime TD scorer", need: 1, get: g => tds(g, "Zach Charbonnet") },
+    { title: "Jaxon Smith-Njigba", sub: "Anytime TD scorer", need: 1, get: g => tds(g, "Jaxon Smith-Njigba") },
   ];
 
   const norm = s => s.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+(jr|sr|ii|iii|iv)$/, "").trim();
