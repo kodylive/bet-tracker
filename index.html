@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEA @ PHI Parlay</title>
+<style>
+  :root {
+    --bg: #f4f5f2; --card: #ffffff; --ink: #15181a; --muted: #6b7276; --line: #e3e6e1;
+    --green: #1f8a3b; --green-soft: #dff3e3; --red: #c8362f; --red-soft: #fbe3e1;
+    --amber: #a86d00; --amber-soft: #fff1d6; --pending-soft: #eef0ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101314; --card: #1a1e20; --ink: #eef1ee; --muted: #9aa3a6; --line: #2a3033;
+      --green: #4cc46b; --green-soft: #183323; --red: #ff6b62; --red-soft: #3a1d1b;
+      --amber: #f0b440; --amber-soft: #382c12; --pending-soft: #232829;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  .matchup { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .team { font-size: 28px; font-weight: 800; letter-spacing: .02em; }
+  .kick { text-align: center; color: var(--muted); font-size: 14px; }
+  .kick strong { display: block; color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 18px; }
+  .summary { display: grid; grid-template-columns: 1fr; gap: 12px; text-align: center; }
+  .summary .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .summary .val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .status-banner { margin-top: 14px; padding: 12px; border-radius: 12px; text-align: center; font-weight: 700; }
+  .s-pending { background: var(--pending-soft); color: var(--muted); }
+  .s-alive { background: var(--amber-soft); color: var(--amber); }
+  .s-won { background: var(--green-soft); color: var(--green); }
+  .s-lost { background: var(--red-soft); color: var(--red); }
+  .progress { height: 8px; border-radius: 99px; background: var(--pending-soft); overflow: hidden; margin-top: 14px; display: flex; }
+  .progress span { display: block; height: 100%; transition: width .25s; }
+  .progress .hit { background: var(--green); }
+  .progress .miss { background: var(--red); }
+  h2 { font-size: 15px; margin: 0 0 4px; display: flex; justify-content: space-between; align-items: baseline; }
+  h2 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  .leg { flex: 1; min-width: 0; }
+  .leg b { display: block; }
+  .leg span { color: var(--muted); font-size: 14px; }
+  .btns { display: flex; gap: 6px; flex-shrink: 0; }
+  .btns button {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+    background: transparent; color: var(--muted); font-size: 17px; font-weight: 700; cursor: pointer;
+  }
+  .btns button.on.hit { background: var(--green); border-color: var(--green); color: #fff; }
+  .btns button.on.miss { background: var(--red); border-color: var(--red); color: #fff; }
+  li.is-hit .leg b { color: var(--green); }
+  li.is-miss .leg b { color: var(--red); text-decoration: line-through; }
+  .foot { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13px; gap: 12px; flex-wrap: wrap; }
+  .foot button { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <div class="matchup">
+    <div class="team">SEA</div>
+    <div class="kick">Seahawks @ Eagles<strong id="countdown">Today 2:00 PM</strong></div>
+    <div class="team">PHI</div>
+  </div>
+
+  <section class="card">
+    <div class="summary">
+      <div><div class="label">Odds</div><div class="val">+2400</div></div>
+    </div>
+    <div class="progress"><span class="hit" id="barHit"></span><span class="miss" id="barMiss"></span></div>
+    <div class="status-banner s-pending" id="banner">Waiting for kickoff</div>
+  </section>
+
+  <section class="card">
+    <h2>9 Pick Same Game Parlay <small id="count">0 / 9 hit</small></h2>
+    <ul id="legs"></ul>
+  </section>
+
+  <div class="foot">
+    <span>Tap ✓ or ✗ as each leg settles. Saved on this device.</span>
+    <button id="reset">Reset</button>
+  </div>
+</main>
+
+<script>
+  // Kickoff: Dec 19, 2026, 2:00 PM local time.
+  const KICKOFF = new Date(2026, 11, 19, 14, 0, 0);
+  const LEGS = [
+    ["Over 39.5", "Total points"],
+    ["Joe Milton III 1+", "Interceptions thrown"],
+    ["Jaxon Smith-Njigba", "Anytime TD scorer"],
+    ["Sam Darnold 220+", "Passing yards"],
+    ["Sam Darnold 2+", "Passing touchdowns"],
+    ["Jaxon Smith-Njigba 130+", "Receiving yards"],
+    ["Jaxon Smith-Njigba 8+", "Receptions"],
+    ["Zach Charbonnet", "Anytime TD scorer"],
+    ["Zach Charbonnet 50+", "Rushing yards"],
+  ];
+  const KEY = "sea-phi-parlay-v1";
+
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+  const list = document.getElementById("legs");
+
+  function render() {
+    list.innerHTML = "";
+    LEGS.forEach(([title, sub], i) => {
+      const s = state[i];
+      const li = document.createElement("li");
+      if (s) li.className = "is-" + s;
+      li.innerHTML = `<div class="leg"><b></b><span></span></div>
+        <div class="btns">
+          <button class="hit ${s === "hit" ? "on" : ""}" aria-label="Mark hit">✓</button>
+          <button class="miss ${s === "miss" ? "on" : ""}" aria-label="Mark miss">✗</button>
+        </div>`;
+      li.querySelector("b").textContent = title;
+      li.querySelector("span").textContent = sub;
+      li.querySelectorAll("button").forEach(btn => {
+        const val = btn.classList.contains("hit") ? "hit" : "miss";
+        btn.onclick = () => { state[i] = state[i] === val ? undefined : val; save(); render(); };
+      });
+      list.appendChild(li);
+    });
+
+    const hits = LEGS.filter((_, i) => state[i] === "hit").length;
+    const misses = LEGS.filter((_, i) => state[i] === "miss").length;
+    document.getElementById("count").textContent = `${hits} / ${LEGS.length} hit`;
+    document.getElementById("barHit").style.width = (hits / LEGS.length * 100) + "%";
+    document.getElementById("barMiss").style.width = (misses / LEGS.length * 100) + "%";
+
+    const banner = document.getElementById("banner");
+    let cls = "s-pending", text = Date.now() < KICKOFF ? "Waiting for kickoff" : "In progress";
+    if (misses) { cls = "s-lost"; text = `Lost — ${misses} leg${misses > 1 ? "s" : ""} missed`; }
+    else if (hits === LEGS.length) { cls = "s-won"; text = "WON — all 9 legs hit"; }
+    else if (hits) { cls = "s-alive"; text = `Still alive — ${LEGS.length - hits} to go`; }
+    banner.className = "status-banner " + cls;
+    banner.textContent = text;
+  }
+
+  function tick() {
+    const ms = KICKOFF - Date.now();
+    const el = document.getElementById("countdown");
+    if (ms <= 0) { el.textContent = "Kicked off"; return; }
+    const h = Math.floor(ms / 3.6e6), m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1000) % 60;
+    el.textContent = `Kickoff in ${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  document.getElementById("reset").onclick = () => { state = {}; save(); render(); };
+  render(); tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
